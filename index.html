@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบพิมพ์รายชื่อผู้ป่วยผ่าตัด — ห้องผ่าตัด (OR Surgery List)</title>
+  <meta name="description" content="เว็บแอปจัดการและพิมพ์ตารางรายชื่อผู้ป่วยผ่าตัดประจำวันสำหรับห้องผ่าตัด รองรับหลายห้อง นำเข้าจาก Excel/CSV และพิมพ์ A4 แนวนอน" />
+  <meta name="theme-color" content="#0f4c81" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ============ TOP APPLICATION BAR (NO PRINT) ============ -->
+  <header class="app-header no-print">
+    <div class="header-left">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="3" width="18" height="18" rx="4" fill="rgba(255,255,255,0.16)" stroke="white" stroke-width="1.6"/>
+          <path d="M12 7v10M7 12h10" stroke="white" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>ระบบพิมพ์รายชื่อผู้ป่วยผ่าตัด</h1>
+        <div class="brand-sub">
+          <span class="privacy-pill" title="ข้อมูลผู้ป่วยทั้งหมดถูกเก็บไว้เฉพาะในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่มีการส่งออกไปยังเซิร์ฟเวอร์ภายนอก">🔒 เก็บข้อมูลเฉพาะเครื่องนี้ (PDPA)</span>
+          <span id="saveStatus" class="save-status">บันทึกอัตโนมัติ</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" id="btnOpenImport" class="btn btn-secondary" title="วางข้อมูลจาก Excel/HIS หรือเปิดไฟล์ .xlsx / .csv">
+        <span class="btn-ico">📋</span> วางจาก Excel / นำเข้าไฟล์
+      </button>
+
+      <div class="dropdown-wrap">
+        <button type="button" id="btnDataMenu" class="btn btn-ghost" aria-haspopup="true" aria-expanded="false">
+          <span class="btn-ico">⚙</span> จัดการข้อมูล ▾
+        </button>
+        <div id="dataMenu" class="dropdown-menu" hidden>
+          <button type="button" class="dropdown-item" id="btnExportCsv">📄 ส่งออกห้องนี้เป็น Excel (CSV)</button>
+          <button type="button" class="dropdown-item" id="btnExportAllCsv">📑 ส่งออกทุกห้องเป็น Excel (CSV)</button>
+          <div class="dropdown-divider"></div>
+          <button type="button" class="dropdown-item" id="btnBackupJson">💾 สำรองข้อมูลทั้งหมด (.json)</button>
+          <button type="button" class="dropdown-item" id="btnRestoreJson">📂 กู้คืนข้อมูลจากไฟล์ (.json)</button>
+          <input type="file" id="restoreJsonInput" accept=".json,application/json" hidden />
+          <div class="dropdown-divider"></div>
+          <button type="button" class="dropdown-item" id="btnLoadDemo">🧪 โหลดข้อมูลตัวอย่างจำลอง (ห้องนี้)</button>
+          <button type="button" class="dropdown-item danger" id="btnClearRoom">🧹 ล้างรายชื่อเฉพาะห้องนี้</button>
+          <button type="button" class="dropdown-item danger" id="btnClearAll">🗑 ล้างข้อมูลทั้งหมดทุกห้อง</button>
+        </div>
+      </div>
+
+      <button type="button" id="btnPrintAll" class="btn btn-outline-light" title="พิมพ์ทุกห้องที่มีรายชื่อผู้ป่วย แยกห้องละ 1 หน้า A4 แนวนอน">
+        <span class="btn-ico">🖨</span> พิมพ์ทุกห้อง <span id="nonEmptyRoomBadge" class="count-badge">0</span>
+      </button>
+
+      <button type="button" id="btnPrintCurrent" class="btn btn-primary" title="พิมพ์เฉพาะห้องผ่าตัดที่กำลังเปิดอยู่ (A4 แนวนอน)">
+        <span class="btn-ico">🖨</span> พิมพ์ห้องนี้
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ MULTI-ROOM TABS BAR (NO PRINT) ============ -->
+  <nav class="room-bar no-print" aria-label="เลือกห้องผ่าตัด">
+    <div class="room-tabs-scroll" id="roomTabs"></div>
+    <div class="room-bar-actions">
+      <button type="button" id="btnAddRoom" class="btn-chip" title="เพิ่มห้องผ่าตัดใหม่">+ เพิ่มห้อง</button>
+      <button type="button" id="btnRenameRoom" class="btn-chip" title="เปลี่ยนชื่อห้องนี้">✏ เปลี่ยนชื่อ</button>
+      <button type="button" id="btnDuplicateRoom" class="btn-chip" title="คัดลอกห้องนี้เป็นห้องใหม่">⧉ คัดลอก</button>
+      <button type="button" id="btnDeleteRoom" class="btn-chip btn-chip-danger" title="ลบห้องผ่าตัดนี้">✕ ลบห้อง</button>
+    </div>
+  </nav>
+
+  <!-- ============ TOOLBAR / PRINT SETTINGS (NO PRINT) ============ -->
+  <section class="toolbar no-print" aria-label="ตั้งค่าเอกสารและการพิมพ์">
+    <div class="toolbar-group">
+      <label class="field-inline">
+        <span>หัวเรื่อง / ห้อง</span>
+        <input type="text" id="roomTitleInput" class="input-sm" placeholder="เช่น ห้องผ่าตัด 7" />
+      </label>
+
+      <label class="field-inline">
+        <span>วันที่ผ่าตัด</span>
+        <input type="date" id="surgeryDateInput" class="input-sm" />
+      </label>
+
+      <div class="quick-date-btns">
+        <button type="button" id="btnDateToday" class="btn-mini">วันนี้</button>
+        <button type="button" id="btnDateTomorrow" class="btn-mini">พรุ่งนี้</button>
+      </div>
+      <span id="thaiDatePreview" class="thai-date-chip"></span>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <div class="toolbar-group">
+      <label class="field-inline">
+        <span>ฟอนต์พิมพ์</span>
+        <select id="fontFamilySelect" class="input-sm">
+          <option value="sans">Tahoma / แซนส์ (ตามตัวอย่าง)</option>
+          <option value="sarabun">TH Sarabun New (ราชการ)</option>
+        </select>
+      </label>
+
+      <label class="field-inline">
+        <span>ขนาดอักษร</span>
+        <select id="fontSizeSelect" class="input-sm">
+          <option value="12">เล็ก (12 pt)</option>
+          <option value="14" selected>กลาง (14 pt — แนะนำ)</option>
+          <option value="16">ใหญ่ (16 pt)</option>
+          <option value="18">ใหญ่มาก (18 pt)</option>
+        </select>
+      </label>
+
+      <div class="field-inline">
+        <span>แถวว่างท้ายตาราง</span>
+        <div class="stepper">
+          <button type="button" id="btnBlankMinus" aria-label="ลดแถวว่าง">−</button>
+          <span id="blankRowsCount">1</span>
+          <button type="button" id="btnBlankPlus" aria-label="เพิ่มแถวว่าง">+</button>
+        </div>
+      </div>
+
+      <label class="toggle-inline" title="เปิดหรือซ่อนคอลัมน์สิทธิการรักษา">
+        <input type="checkbox" id="toggleShowRight" checked />
+        <span>แสดงคอลัมน์ "สิทธิ"</span>
+      </label>
+
+      <label class="toggle-inline" title="แสดงคำว่า 'ปี' ต่อท้ายตัวเลขอายุ หรือแสดงเฉพาะตัวเลข">
+        <input type="checkbox" id="toggleAgeUnit" />
+        <span>ใส่คำว่า "ปี"</span>
+      </label>
+
+      <label class="toggle-inline" title="เน้นตัวหนาและกรอบอ่อนเมื่อผลเลือด H หรือ B เป็น P / Pos">
+        <input type="checkbox" id="toggleHighlightP" checked />
+        <span>เน้นผลเลือด P</span>
+      </label>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <div class="toolbar-group toolbar-quick-ops">
+      <button type="button" id="btnAutoNumber" class="btn-mini" title="เติมเลขลำดับ 1, 2, 3... ให้ผู้ป่วยที่มีข้อมูลในห้องนี้">1,2,3 เรียงลำดับ</button>
+      <button type="button" id="btnClearOrder" class="btn-mini" title="เว้นช่องลำดับว่างไว้สำหรับเขียนลำดับด้วยมือ">เว้นลำดับว่าง</button>
+      <button type="button" id="btnPreviewPrint" class="btn-mini btn-mini-accent" title="ดูภาพจำลองกระดาษ A4 แนวนอนก่อนสั่งพิมพ์">👁 ตัวอย่างก่อนพิมพ์</button>
+      <span id="roomSummaryStats" class="summary-stats"></span>
+    </div>
+  </section>
+
+  <!-- ============ MAIN WORKSPACE: WYSIWYG A4 LANDSCAPE SHEET ============ -->
+  <main class="workspace no-print">
+    <div class="paper-wrapper">
+      <article id="editorSheet" class="a4-sheet font-sans size-14" aria-label="แบบฟอร์มรายชื่อผู้ป่วยผ่าตัด">
+        <div class="sheet-header">
+          <h2 id="sheetTitleHeading" class="sheet-title">ห้องผ่าตัด 7 วันที่ 14 ธันวาคม 2569</h2>
+        </div>
+
+        <div class="table-container">
+          <table id="surgeryTable" class="surgery-table">
+            <colgroup id="editorColGroup">
+              <col class="col-act" />
+              <col class="col-order" />
+              <col class="col-hn" />
+              <col class="col-an" />
+              <col class="col-name" />
+              <col class="col-right" />
+              <col class="col-age" />
+              <col class="col-op" />
+              <col class="col-ward" />
+              <col class="col-h" />
+              <col class="col-b" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-act" title="จัดเรียง / จัดการแถว">☰</th>
+                <th class="col-order">ลำดับ</th>
+                <th class="col-hn">HN</th>
+                <th class="col-an">AN</th>
+                <th class="col-name">ชื่อ</th>
+                <th class="col-right">สิทธิ</th>
+                <th class="col-age">อายุ</th>
+                <th class="col-op">ชื่อการผ่าตัด</th>
+                <th class="col-ward">Ward</th>
+                <th class="col-h" title="ผลเลือด H (เช่น Anti-HIV)">H</th>
+                <th class="col-b" title="ผลเลือด B (เช่น HBsAg)">B</th>
+              </tr>
+            </thead>
+            <tbody id="surgeryTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="sheet-footer-controls">
+          <button type="button" id="btnAddRow" class="btn-add-row">+ เพิ่มรายชื่อผู้ป่วย (Ctrl + Enter)</button>
+          <span class="hint-text">ทิป: คลิกช่อง H / B เพื่อเลือกผลเลือดเร็ว (N, P, รอผล, -) · ลากปุ่ม ⋮⋮ เพื่อสลับลำดับเคส · วางข้อมูลหลายแถวจาก Excel ได้ที่ปุ่มด้านบน</span>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- ============ DEDICATED PRINT OUTPUT (ONLY VISIBLE WHEN PRINTING) ============ -->
+  <div id="printArea" class="print-area" aria-hidden="true"></div>
+
+  <!-- ============ AUTOCOMPLETE DATALISTS ============ -->
+  <datalist id="rightsDatalist"></datalist>
+  <datalist id="wardDatalist"></datalist>
+  <datalist id="bloodDatalist">
+    <option value="N"></option>
+    <option value="P"></option>
+    <option value="รอผล"></option>
+    <option value="-"></option>
+  </datalist>
+
+  <!-- ============ QUICK BLOOD PICKER POPOVER ============ -->
+  <div id="bloodPopover" class="blood-popover no-print" hidden>
+    <button type="button" data-val="N" class="bp-btn bp-n">N</button>
+    <button type="button" data-val="P" class="bp-btn bp-p">P</button>
+    <button type="button" data-val="รอผล" class="bp-btn">รอผล</button>
+    <button type="button" data-val="-" class="bp-btn">-</button>
+    <button type="button" data-val="" class="bp-btn bp-clear">ล้าง</button>
+  </div>
+
+  <!-- ============ MOVE CASE TO ANOTHER ROOM MODAL ============ -->
+  <div id="moveModal" class="modal-backdrop no-print" hidden>
+    <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="moveModalTitle">
+      <div class="modal-header">
+        <h3 id="moveModalTitle">ย้ายเคสไปห้องผ่าตัดอื่น</h3>
+        <button type="button" class="modal-close" data-close-modal="moveModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="movePatientInfo" class="move-patient-info"></p>
+        <label class="field-block">
+          <span>เลือกห้องผ่าตัดปลายทาง</span>
+          <select id="moveTargetRoomSelect" class="input-md"></select>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-close-modal="moveModal">ยกเลิก</button>
+        <button type="button" id="btnConfirmMove" class="btn btn-primary">ย้ายเคส</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ IMPORT FROM EXCEL / HIS / CSV / XLSX MODAL ============ -->
+  <div id="importModal" class="modal-backdrop no-print" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="importModalTitle">📋 วางข้อมูลจาก Excel / HIS หรือนำเข้าไฟล์</h3>
+          <p class="modal-subtitle">รักษาเลข 0 นำหน้า HN/AN อัตโนมัติ รองรับภาษาไทยทั้ง UTF-8 และ TIS-620 (Windows-874)</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="importModal" aria-label="ปิด">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="import-tabs">
+          <button type="button" class="import-tab active" data-import-tab="paste">📋 วางจาก Excel / HIS (Ctrl+V)</button>
+          <button type="button" class="import-tab" data-import-tab="file">📁 เปิดไฟล์ .xlsx / .csv / .tsv</button>
+          <button type="button" id="btnDownloadTemplate" class="btn-link-right">⬇ ดาวน์โหลดไฟล์เทมเพลต CSV</button>
+        </div>
+
+        <div id="importPanePaste" class="import-pane">
+          <textarea id="pasteInput" class="paste-textarea" rows="6" placeholder="คัดลอกตารางจาก Excel, Google Sheets หรือระบบ HIS แล้วกด Ctrl+V วางที่นี่ได้เลย...&#10;&#10;ตัวอย่าง (คั่นด้วย Tab หรือจุลภาค):&#10;1&#9;000608280&#9;&#9;นางสมหญิง ใจดี&#9;บัตรทอง&#9;55&#9;(ODS)&#9;&#9;N&#9;N"></textarea>
+        </div>
+
+        <div id="importPaneFile" class="import-pane" hidden>
+          <label id="fileDropZone" class="file-dropzone">
+            <input type="file" id="importFileInput" accept=".xlsx,.csv,.tsv,.txt" hidden />
+            <div class="dropzone-icon">📂</div>
+            <div class="dropzone-title">คลิกเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</div>
+            <div class="dropzone-sub">รองรับ Excel (.xlsx), CSV (.csv), TSV (.tsv) — ไม่ต้องใช้อินเทอร์เน็ต</div>
+            <div id="importFileName" class="dropzone-file"></div>
+          </label>
+        </div>
+
+        <div id="importOptionsRow" class="import-options" hidden>
+          <label class="toggle-inline">
+            <input type="checkbox" id="importHasHeader" checked />
+            <span>แถวแรกเป็นหัวตาราง (ข้ามไม่นำเข้า)</span>
+          </label>
+          <label class="field-inline">
+            <span>รูปแบบการนำเข้า</span>
+            <select id="importModeSelect" class="input-sm">
+              <option value="append">เพิ่มต่อท้ายรายชื่อเดิมในห้องนี้</option>
+              <option value="replace">แทนที่รายชื่อเดิมทั้งหมดในห้องนี้</option>
+            </select>
+          </label>
+          <span id="importCountSummary" class="import-count-badge"></span>
+        </div>
+
+        <div id="importPreviewWrap" class="import-preview-wrap" hidden>
+          <div class="preview-hint">ตรวจสอบหรือปรับจับคู่คอลัมน์ด้านบนแต่ละช่องได้ทันทีก่อนกดนำเข้า:</div>
+          <div class="import-preview-scroll">
+            <table id="importPreviewTable" class="import-preview-table"></table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btnClearImport" class="btn btn-light">ล้างข้อความ</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-light" data-close-modal="importModal">ยกเลิก</button>
+          <button type="button" id="btnConfirmImport" class="btn btn-primary" disabled>นำเข้าข้อมูล</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ PRINT PREVIEW MODAL ============ -->
+  <div id="previewModal" class="modal-backdrop no-print" hidden>
+    <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="previewModalTitle">👁 ตัวอย่างกระดาษ A4 แนวนอนก่อนพิมพ์</h3>
+          <p id="previewSubtitle" class="modal-subtitle">ตรวจสอบความเรียบร้อยของหัวเรื่อง ความกว้างคอลัมน์ และแถวว่างก่อนสั่งพิมพ์</p>
+        </div>
+        <div class="preview-header-actions">
+          <button type="button" id="btnPreviewSwitchScope" class="btn btn-light">สลับดู: เฉพาะห้องนี้ / ทุกห้องที่มีเคส</button>
+          <button type="button" id="btnPrintFromPreview" class="btn btn-primary">🖨 สั่งพิมพ์เลย</button>
+          <button type="button" class="modal-close" data-close-modal="previewModal" aria-label="ปิด">✕</button>
+        </div>
+      </div>
+      <div id="previewModalBody" class="modal-body preview-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ============ TOAST NOTIFICATION ============ -->
+  <div id="toast" class="toast no-print" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

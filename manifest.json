@@ -1,0 +1,15 @@
+{
+  "name": "ระบบพิมพ์รายชื่อผู้ป่วยผ่าตัด ห้องผ่าตัด (OR Surgery List)",
+  "short_name": "รายชื่อผ่าตัด OR",
+  "description": "จัดการและพิมพ์ตารางรายชื่อผู้ป่วยผ่าตัดประจำวันสำหรับห้องผ่าตัด รองรับหลายห้อง นำเข้าจาก Excel/CSV และพิมพ์กระดาษ A4 แนวนอน",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2f6",
+  "theme_color": "#0f4c81",
+  "lang": "th",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
